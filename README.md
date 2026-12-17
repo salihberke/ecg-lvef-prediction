@@ -1,4 +1,4 @@
-# 12-Lead ECG → LVEF Screening Pipeline
+# 12-Lead ECG → LVEF Prediction Pipeline
 
 **End-to-end clinical ML, data engineering, and clinician-in-the-loop visualization system for detecting reduced Left Ventricular Ejection Fraction (`LVEF < 40%`) from standard 10-second 12-lead ECGs.**
 
@@ -112,5 +112,5 @@ Evaluated on official **patient-grouped splits** (validation and test contain st
 
 ## Clinical & Ethical Disclaimer
 
-- **Non-diagnostic screening research**: This software is for research and clinical decision-support prototyping only; it is **not** a certified medical device or a replacement for echocardiography.
+- **Research use only**: This software is for research and clinical decision-support prototyping only; it is **not** a certified medical device or a replacement for echocardiography.
 - **Data Privacy**: All datasets used during local development are HIPAA Safe Harbor de-identified under PhysioNet Credentialed DUAs. Strict `.gitignore` rules and pre-release audits ensure zero patient records, identifiers, or clinical waveforms are ever committed to version control.
