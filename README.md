@@ -110,27 +110,6 @@ Evaluated on official **patient-grouped splits** (validation and test contain st
 
 ---
 
-## Local Setup & Usage
-
-Both EchoNext and MIMIC-IV require [PhysioNet Credentialed Access](https://physionet.org/) and adherence to the PhysioNet Data Use Agreement (DUA). Place downloaded datasets under `data/` (excluded via `.gitignore`).
-
-```bash
-conda env create -f environment.yml
-conda activate thesis
-
-# 1. Build zero-unzip analytical database (data/sql_db/thesis.duckdb)
-python -m src.db.build_db --pair-window-days 30
-
-# 2. Dry-run & execute selective MIMIC-IV-ECG sync for numeric-LVEF subjects
-python -m src.etl.sync_mimic_lvef_ecgs --dry-run
-python -m src.etl.sync_mimic_lvef_ecgs --workers 6
-
-# 3. Launch the local FastAPI + HTML5 Canvas clinician review portal
-python -m src.viz.web
-```
-
----
-
 ## Clinical & Ethical Disclaimer
 
 - **Non-diagnostic screening research**: This software is for research and clinical decision-support prototyping only; it is **not** a certified medical device or a replacement for echocardiography.
