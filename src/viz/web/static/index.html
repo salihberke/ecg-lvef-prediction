@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EchoNext 100k — 12-Lead ECG Visualizer</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- Top Navigation Bar -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <button id="toggleSidebarBtn" class="icon-btn" title="Toggle cohort sidebar">☰</button>
+      <div class="brand">
+        <span class="brand-pulse">♥</span>
+        <div>
+          <div class="brand-title">EchoNext Visualizer</div>
+          <div class="brand-sub" id="healthSubtitle">Loading cohort…</div>
+        </div>
+      </div>
+      <nav class="nav-tabs" role="tablist">
+        <button class="nav-tab active" data-tab="viewer">ECG Viewer</button>
+        <button class="nav-tab" data-tab="eda">EDA Dashboard</button>
+        <button class="nav-tab" data-tab="reviews">
+          MD Reviews <span class="badge" id="reviewCountBadge">0</span>
+        </button>
+        <button class="nav-tab" data-tab="models">
+          Models <span class="badge" id="modelsCountBadge">0</span>
+        </button>
+        <button class="nav-tab" data-tab="notes">
+          Notes &amp; Ideas <span class="badge" id="notesCountBadge">0</span>
+        </button>
+      </nav>
+    </div>
+
+    <div class="topbar-right">
+      <div class="search-box">
+        <input
+          id="quickSearchInput"
+          type="text"
+          placeholder="Search ecg_key or patient_key… (/)"
+          autocomplete="off"
+        />
+        <button id="quickSearchClear" class="clear-btn" title="Clear search">×</button>
+      </div>
+      <span class="kbd-hint" title="Keyboard shortcuts: ↑/↓ prev/next ECG, C caliper, R reset zoom, / search">
+        ↑↓ Nav · C Caliper · R Reset
+      </span>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <!-- Left Collapsible Sidebar: Cohort Browser & Filters -->
+    <aside class="sidebar" id="sidebar">
+      <div class="filter-panel">
+        <div class="filter-header">
+          <span>Cohort Filters</span>
+          <div class="filter-actions">
+            <button id="randomSortBtn" class="mini-btn" title="Shuffle a random cohort sample">🎲 Shuffle</button>
+            <button id="resetFiltersBtn" class="mini-btn">Reset</button>
+          </div>
+        </div>
+
+        <!-- LVEF Quick Bands -->
+        <div class="filter-group">
+          <label class="filter-label">LVEF Band</label>
+          <div class="pill-row" id="lvefBandPills">
+            <button class="pill active" data-band="">All</button>
+            <button class="pill pill-danger" data-band="lte35">≤35%</button>
+            <button class="pill pill-warn" data-band="lte40">≤40%</button>
+            <button class="pill pill-warn" data-band="lte45">≤45%</button>
+            <button class="pill pill-ok" data-band="gte50">≥50%</button>
+          </div>
+        </div>
+
+        <!-- Split & Sex -->
+        <div class="filter-grid-2">
+          <div class="filter-group">
+            <label class="filter-label" for="splitSelect">Split</label>
+            <select id="splitSelect">
+              <option value="">All splits</option>
+              <option value="train">train</option>
+              <option value="val">val</option>
+              <option value="test">test</option>
+              <option value="no_split">no_split</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label class="filter-label" for="sexSelect">Sex</label>
+            <select id="sexSelect">
+              <option value="">All</option>
+              <option value="male">Male</option>
+              <option value="female">Female</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Setting & Review Status -->
+        <div class="filter-grid-2">
+          <div class="filter-group">
+            <label class="filter-label" for="settingSelect">Setting</label>
+            <select id="settingSelect">
+              <option value="">All settings</option>
+              <option value="outpatient">Outpatient</option>
+              <option value="inpatient">Inpatient</option>
+              <option value="emergency">Emergency</option>
+              <option value="procedural">Procedural</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label class="filter-label" for="reviewStatusSelect">MD Review</label>
+            <select id="reviewStatusSelect">
+              <option value="">All</option>
+              <option value="reviewed">Reviewed</option>
+              <option value="unreviewed">Unreviewed</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- LVEF & Age numeric bounds -->
+        <div class="filter-grid-2">
+          <div class="filter-group">
+            <label class="filter-label">LVEF % (min / max)</label>
+            <div class="range-pair">
+              <input id="lvefMinInput" type="number" min="0" max="100" step="1" placeholder="Min" />
+              <input id="lvefMaxInput" type="number" min="0" max="100" step="1" placeholder="Max" />
+            </div>
+          </div>
+          <div class="filter-group">
+            <label class="filter-label">Age (min / max)</label>
+            <div class="range-pair">
+              <input id="ageMinInput" type="number" min="0" max="100" step="1" placeholder="Min" />
+              <input id="ageMaxInput" type="number" min="0" max="100" step="1" placeholder="Max" />
+            </div>
+          </div>
+        </div>
+
+        <!-- SHD Flag selector -->
+        <div class="filter-group">
+          <label class="filter-label" for="shdFlagSelect">SHD Binary Label (= 1)</label>
+          <select id="shdFlagSelect">
+            <option value="">Any / All</option>
+          </select>
+        </div>
+
+        <!-- Sort + LVEF-only checkbox -->
+        <div class="filter-grid-2">
+          <div class="filter-group">
+            <label class="filter-label" for="sortSelect">Sort By</label>
+            <select id="sortSelect">
+              <option value="csv_row_idx:asc">Default order</option>
+              <option value="lvef_value:asc">LVEF (Low → High)</option>
+              <option value="lvef_value:desc">LVEF (High → Low)</option>
+              <option value="age_at_ecg:desc">Age (Oldest)</option>
+              <option value="ventricular_rate:desc">Heart Rate (High)</option>
+              <option value="qrs_duration:desc">QRS Duration (Wide)</option>
+              <option value="qt_corrected:desc">QTc (Longest)</option>
+              <option value="random:asc">Random sample</option>
+            </select>
+          </div>
+          <div class="filter-group checkbox-group">
+            <label class="checkbox-label">
+              <input id="lvefOnlyCheckbox" type="checkbox" />
+              <span>Numeric LVEF only</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Results Count & List -->
+      <div class="cohort-meta">
+        <span id="cohortCountLabel">0 matches</span>
+        <div class="pager">
+          <button id="prevPageBtn" class="mini-btn" disabled>‹ Prev</button>
+          <span id="pageLabel">1/1</span>
+          <button id="nextPageBtn" class="mini-btn" disabled>Next ›</button>
+        </div>
+      </div>
+
+      <div class="cohort-list" id="cohortList">
+        <div class="empty-state">Loading ECG records…</div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <!-- TAB 1: ECG VIEWER -->
+      <section class="tab-panel active" id="tab-viewer">
+        <!-- Case Header -->
+        <div class="case-header" id="caseHeader">
+          <div class="case-title-block">
+            <div class="case-title-row">
+              <h1 id="caseTitle">Select an ECG from the sidebar</h1>
+              <span class="lvef-hero" id="caseLvefBadge">LVEF: —</span>
+              <span class="split-badge" id="caseSplitBadge">—</span>
+            </div>
+            <div class="case-subtitle" id="caseSubtitle">
+              Patient demographics, clinical setting, and ECG intervals will appear here.
+            </div>
+            <div class="patient-timeline" id="patientTimeline"></div>
+          </div>
+          <div class="case-nav-btns">
+            <button id="noteThisEcgBtn" class="btn-secondary" title="Create a research note or feature idea linked to this ECG">+ Note</button>
+            <button id="prevEcgBtn" class="btn-secondary" title="Previous ECG (↑)">↑ Prev</button>
+            <button id="nextEcgBtn" class="btn-secondary" title="Next ECG (↓)">↓ Next</button>
+          </div>
+        </div>
+
+        <!-- ECG Controls Toolbar -->
+        <div class="ecg-toolbar">
+          <div class="toolbar-group">
+            <span class="toolbar-label">Layout</span>
+            <div class="segmented" id="layoutToggle">
+              <button class="seg-btn active" data-layout="3x4">3×4 + Rhythm</button>
+              <button class="seg-btn" data-layout="12x1">12×1 Stacked</button>
+            </div>
+          </div>
+
+          <div class="toolbar-group">
+            <label class="toolbar-label" for="rhythmLeadSelect">Rhythm</label>
+            <select id="rhythmLeadSelect" class="compact-select">
+              <option value="II" selected>II</option>
+              <option value="V1">V1</option>
+              <option value="V5">V5</option>
+              <option value="I">I</option>
+              <option value="III">III</option>
+              <option value="aVR">aVR</option>
+              <option value="aVL">aVL</option>
+              <option value="aVF">aVF</option>
+              <option value="V2">V2</option>
+              <option value="V3">V3</option>
+              <option value="V4">V4</option>
+              <option value="V6">V6</option>
+            </select>
+          </div>
+
+          <div class="toolbar-group">
+            <label class="toolbar-label" for="gainSelect">Gain</label>
+            <select id="gainSelect" class="compact-select">
+              <option value="0.5">0.5×</option>
+              <option value="0.75">0.75×</option>
+              <option value="1" selected>1.0× (Auto)</option>
+              <option value="1.5">1.5×</option>
+              <option value="2">2.0×</option>
+            </select>
+          </div>
+
+          <div class="toolbar-group">
+            <label class="toolbar-label" for="themeSelect">Paper</label>
+            <select id="themeSelect" class="compact-select">
+              <option value="pink" selected>ECG Pink</option>
+              <option value="light">Clean Light</option>
+              <option value="dark">Monitor Dark</option>
+            </select>
+          </div>
+
+          <div class="toolbar-group">
+            <div class="segmented" id="toolModeToggle">
+              <button class="seg-btn active" data-tool="pan" title="Drag to pan, scroll to zoom">✋ Pan/Zoom</button>
+              <button class="seg-btn" data-tool="caliper" title="Drag to measure ms & bpm (C)">📏 Caliper</button>
+            </div>
+          </div>
+
+          <div class="toolbar-spacer"></div>
+
+          <div class="toolbar-group">
+            <span class="zoom-readout" id="zoomReadout">1.0×</span>
+            <button id="clearCaliperBtn" class="btn-ghost" style="display:none;">Clear Caliper</button>
+            <button id="resetZoomBtn" class="btn-ghost" title="Reset view (R)">Reset</button>
+            <button id="exportPngBtn" class="btn-primary-sm">Export PNG</button>
+          </div>
+        </div>
+
+        <!-- ECG Canvas Container -->
+        <div class="ecg-stage" id="ecgStage">
+          <canvas id="ecgCanvas"></canvas>
+          <div class="ecg-hud-left" id="ecgHoverHud"></div>
+          <div class="ecg-hud-right" id="ecgCaliperHud" style="display:none;"></div>
+          <div class="ecg-loading" id="ecgLoading" style="display:none;">Loading waveform…</div>
+        </div>
+
+        <!-- Lower Details Grid: Echo Findings + MD Review Panel -->
+        <div class="details-grid">
+          <!-- Echo & SHD Findings -->
+          <div class="card">
+            <div class="card-header">
+              <h2>Echocardiogram &amp; SHD Labels</h2>
+              <span class="card-meta" id="echoMetaNote"></span>
+            </div>
+            <div class="card-body">
+              <div class="shd-chips" id="shdPositiveChips"></div>
+              <div class="kv-grid" id="echoKvGrid"></div>
+            </div>
+          </div>
+
+          <!-- Clinician MD Review Panel -->
+          <div class="card">
+            <div class="card-header">
+              <h2>Clinician MD Review</h2>
+              <span class="card-meta" id="reviewTimestamp">Not reviewed yet</span>
+            </div>
+            <div class="card-body">
+              <form id="reviewForm" class="review-form">
+                <div class="form-row-3">
+                  <div class="form-field">
+                    <label for="signalQualitySelect">Signal Quality</label>
+                    <select id="signalQualitySelect">
+                      <option value="">— Select —</option>
+                      <option value="good">Good</option>
+                      <option value="acceptable">Acceptable</option>
+                      <option value="noisy">Noisy / Artifact</option>
+                      <option value="unusable">Unusable / Lead Swap</option>
+                    </select>
+                  </div>
+                  <div class="form-field">
+                    <label for="labelConfidenceSelect">Label Confidence</label>
+                    <select id="labelConfidenceSelect">
+                      <option value="">— Select —</option>
+                      <option value="high">High</option>
+                      <option value="uncertain">Uncertain</option>
+                      <option value="discordant">Discordant / Suspect</option>
+                    </select>
+                  </div>
+                  <div class="form-field">
+                    <label for="reviewerInput">Reviewer</label>
+                    <input id="reviewerInput" type="text" placeholder="MD" maxlength="64" />
+                  </div>
+                </div>
+                <div class="form-field">
+                  <label for="clinicalNotesInput">Clinical Notes</label>
+                  <textarea
+                    id="clinicalNotesInput"
+                    rows="3"
+                    placeholder="Rhythm findings (e.g., AFib, LBBB, paced, anterior Q waves), artifact notes, LVEF concordance…"
+                  ></textarea>
+                </div>
+                <div class="form-actions">
+                  <button type="submit" class="btn-primary" id="saveReviewBtn">Save to thesis.duckdb</button>
+                  <button type="button" class="btn-danger-ghost" id="deleteReviewBtn" style="display:none;">Delete Review</button>
+                  <span class="save-status" id="reviewSaveStatus"></span>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: EDA DASHBOARD -->
+      <section class="tab-panel" id="tab-eda">
+        <div class="panel-header">
+          <div>
+            <h1>EchoNext Cohort EDA Dashboard</h1>
+            <p class="panel-sub" id="edaScopeNote">Aggregated live from thesis.duckdb</p>
+          </div>
+          <div class="segmented" id="edaScopeToggle">
+            <button class="seg-btn active" data-scope="filtered">Active Filters</button>
+            <button class="seg-btn" data-scope="all">Full 100k Dataset</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid" id="edaKpiGrid"></div>
+
+        <div class="charts-grid">
+          <div class="card">
+            <div class="card-header">
+              <h2>LVEF Distribution (%)</h2>
+              <span class="card-meta">5% bins · dashed markers at 35% &amp; 45%</span>
+            </div>
+            <div class="card-body chart-wrap">
+              <canvas id="lvefChartCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>SHD Binary Flag Prevalence</h2>
+              <span class="card-meta">% of cohort with flag = 1</span>
+            </div>
+            <div class="card-body chart-wrap">
+              <canvas id="shdChartCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Age Distribution (Years)</h2>
+              <span class="card-meta">10-year bins (capped at 90)</span>
+            </div>
+            <div class="card-body chart-wrap">
+              <canvas id="ageChartCanvas"></canvas>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Splits, Clinical Setting &amp; Sex</h2>
+              <span class="card-meta">Cohort composition</span>
+            </div>
+            <div class="card-body" id="breakdownBars"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: MD REVIEWS -->
+      <section class="tab-panel" id="tab-reviews">
+        <div class="panel-header">
+          <div>
+            <h1>Saved Clinician Reviews (<code>md_reviews</code>)</h1>
+            <p class="panel-sub">Persisted in <code>thesis.duckdb</code> across database rebuilds</p>
+          </div>
+          <div class="panel-actions">
+            <button id="refreshReviewsBtn" class="btn-secondary">Refresh</button>
+            <a href="/api/reviews/export.csv" class="btn-primary" download>Export CSV</a>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="table-wrap">
+            <table class="data-table" id="reviewsTable">
+              <thead>
+                <tr>
+                  <th>ECG Key</th>
+                  <th>Split</th>
+                  <th>Patient</th>
+                  <th>LVEF</th>
+                  <th>Quality</th>
+                  <th>Confidence</th>
+                  <th>Reviewer</th>
+                  <th>Notes</th>
+                  <th>Updated</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="reviewsTbody">
+                <tr><td colspan="10" class="empty-cell">No reviews saved yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: MODELS REGISTRY -->
+      <section class="tab-panel" id="tab-models">
+        <div class="panel-header">
+          <div>
+            <h1>Model Registry &amp; Experiment Tracker</h1>
+            <p class="panel-sub">Store architectures, metrics, features, checkpoints, and git refs in <code>thesis_models</code></p>
+          </div>
+          <div class="panel-actions">
+            <button id="newModelBtn" class="btn-primary">+ Log Model</button>
+            <button id="refreshModelsBtn" class="btn-secondary">Refresh</button>
+            <a href="/api/models/export.csv" class="btn-secondary" download>Export CSV</a>
+          </div>
+        </div>
+
+        <div class="kpi-grid" id="modelsKpiGrid"></div>
+
+        <!-- Model Create/Edit Form Card -->
+        <div class="card editor-card" id="modelFormCard" style="display:none; margin-bottom:14px;">
+          <div class="card-header">
+            <h2 id="modelFormTitle">Log New Model Experiment</h2>
+            <button type="button" id="closeModelFormBtn" class="btn-ghost">✕ Close</button>
+          </div>
+          <div class="card-body">
+            <form id="modelForm" class="tracker-form">
+              <input type="hidden" id="modelIdInput" />
+              <div class="form-row-4">
+                <div class="form-field">
+                  <label for="modelNameInput">Model Name *</label>
+                  <input id="modelNameInput" type="text" required placeholder="e.g., ResNet1D-34 EchoNext Baseline" />
+                </div>
+                <div class="form-field">
+                  <label for="modelArchInput">Architecture</label>
+                  <input id="modelArchInput" type="text" placeholder="e.g., 1D ResNet, ConvNeXt, Transformer" />
+                </div>
+                <div class="form-field">
+                  <label for="modelTaskInput">Task / Target</label>
+                  <input id="modelTaskInput" type="text" placeholder="e.g., LVEF ≤ 35%, LVEF Regression" />
+                </div>
+                <div class="form-field">
+                  <label for="modelStatusSelect">Status</label>
+                  <select id="modelStatusSelect">
+                    <option value="planned">Planned</option>
+                    <option value="training">Training</option>
+                    <option value="evaluated">Evaluated</option>
+                    <option value="baseline">Baseline</option>
+                    <option value="best">Best</option>
+                    <option value="archived">Archived</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-row-5">
+                <div class="form-field">
+                  <label for="modelDatasetInput">Train / Eval Dataset</label>
+                  <input id="modelDatasetInput" type="text" placeholder="e.g., EchoNext → MIMIC-IV" />
+                </div>
+                <div class="form-field">
+                  <label for="modelAurocInput">AUROC</label>
+                  <input id="modelAurocInput" type="number" step="0.0001" min="0" max="1" placeholder="0.8920" />
+                </div>
+                <div class="form-field">
+                  <label for="modelAuprcInput">AUPRC</label>
+                  <input id="modelAuprcInput" type="number" step="0.0001" min="0" max="1" placeholder="0.5410" />
+                </div>
+                <div class="form-field">
+                  <label for="modelMaeInput">MAE (%)</label>
+                  <input id="modelMaeInput" type="number" step="0.01" min="0" placeholder="5.80" />
+                </div>
+                <div class="form-field">
+                  <label for="modelOtherMetricInput">Other Metric</label>
+                  <input id="modelOtherMetricInput" type="text" placeholder="e.g., Sens 0.85 @ Spec 0.80" />
+                </div>
+              </div>
+
+              <div class="form-row-3">
+                <div class="form-field">
+                  <label for="modelFeaturesInput">Features / Inputs Used</label>
+                  <input id="modelFeaturesInput" type="text" placeholder="e.g., 12-lead 250Hz + age, sex, QRS, QTc" />
+                </div>
+                <div class="form-field">
+                  <label for="modelCheckpointInput">Checkpoint / Artifact Path</label>
+                  <input id="modelCheckpointInput" type="text" placeholder="e.g., checkpoints/resnet1d_v1.pt" />
+                </div>
+                <div class="form-field">
+                  <label for="modelGitRefInput">Git Commit / Tag</label>
+                  <input id="modelGitRefInput" type="text" placeholder="e.g., v0.3-baseline-model" />
+                </div>
+              </div>
+
+              <div class="form-row-2">
+                <div class="form-field">
+                  <label for="modelHyperparamsInput">Hyperparameters / Training Setup</label>
+                  <textarea id="modelHyperparamsInput" rows="2" placeholder="lr=3e-4, batch=64, AdamW, cosine schedule, BCEWithLogitsLoss…"></textarea>
+                </div>
+                <div class="form-field">
+                  <label for="modelNotesInput">Experiment Notes &amp; Observations</label>
+                  <textarea id="modelNotesInput" rows="2" placeholder="External validation behavior, failure cases, subgroup notes…"></textarea>
+                </div>
+              </div>
+
+              <div class="form-actions">
+                <button type="submit" class="btn-primary" id="saveModelBtn">Save Model</button>
+                <button type="button" class="btn-secondary" id="cancelModelBtn">Cancel</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- Models Filter Bar -->
+        <div class="tracker-filterbar">
+          <input id="modelSearchInput" type="text" placeholder="Search model name, architecture, features, notes…" />
+          <select id="modelStatusFilter">
+            <option value="">All statuses</option>
+            <option value="best">Best</option>
+            <option value="baseline">Baseline</option>
+            <option value="evaluated">Evaluated</option>
+            <option value="training">Training</option>
+            <option value="planned">Planned</option>
+            <option value="archived">Archived</option>
+          </select>
+          <select id="modelSortSelect">
+            <option value="updated_at:desc">Recently Updated</option>
+            <option value="auroc:desc">Highest AUROC</option>
+            <option value="auprc:desc">Highest AUPRC</option>
+            <option value="mae:asc">Lowest MAE</option>
+            <option value="name:asc">Name (A–Z)</option>
+          </select>
+        </div>
+
+        <!-- Models Table -->
+        <div class="card">
+          <div class="table-wrap">
+            <table class="data-table" id="modelsTable">
+              <thead>
+                <tr>
+                  <th>Model</th>
+                  <th>Status</th>
+                  <th>Task &amp; Dataset</th>
+                  <th>AUROC</th>
+                  <th>AUPRC</th>
+                  <th>MAE</th>
+                  <th>Features / Ref</th>
+                  <th>Updated</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="modelsTbody">
+                <tr><td colspan="9" class="empty-cell">No models logged yet. Click "+ Log Model" to add your first experiment.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: NOTES & FEATURE BUILDING IDEAS -->
+      <section class="tab-panel" id="tab-notes">
+        <div class="panel-header">
+          <div>
+            <h1>Research Notes &amp; Feature Building Ideas</h1>
+            <p class="panel-sub">Capture feature engineering ideas, preprocessing experiments, paper takeaways, and ECG-linked notes in <code>thesis_notes</code></p>
+          </div>
+          <div class="panel-actions">
+            <button id="newNoteBtn" class="btn-primary">+ New Note / Idea</button>
+            <button id="refreshNotesBtn" class="btn-secondary">Refresh</button>
+            <a href="/api/notes/export.md" class="btn-secondary" download>Export .md</a>
+          </div>
+        </div>
+
+        <div class="tracker-filterbar">
+          <input id="noteSearchInput" type="text" placeholder="Search title, tags, or content…" />
+          <div class="pill-row" id="noteCategoryPills">
+            <button class="pill active" data-cat="">All</button>
+            <button class="pill" data-cat="feature_idea">Feature Idea</button>
+            <button class="pill" data-cat="preprocessing">Preprocessing</button>
+            <button class="pill" data-cat="research_note">Research Note</button>
+            <button class="pill" data-cat="clinical_insight">Clinical Insight</button>
+            <button class="pill" data-cat="paper_note">Paper Note</button>
+            <button class="pill" data-cat="todo">To-Do</button>
+          </div>
+          <select id="noteStatusFilter">
+            <option value="">All statuses</option>
+            <option value="idea">Idea</option>
+            <option value="in_progress">In Progress</option>
+            <option value="implemented">Implemented</option>
+            <option value="validated">Validated</option>
+            <option value="discarded">Discarded</option>
+          </select>
+          <select id="notePriorityFilter">
+            <option value="">All priorities</option>
+            <option value="high">High priority</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+          </select>
+        </div>
+
+        <div class="notes-layout">
+          <!-- Notes List -->
+          <div class="notes-list" id="notesList">
+            <div class="empty-state">No notes or feature ideas yet.</div>
+          </div>
+
+          <!-- Sticky Note Editor -->
+          <div class="card note-editor-card">
+            <div class="card-header">
+              <h2 id="noteFormTitle">New Note / Feature Idea</h2>
+              <button type="button" id="resetNoteFormBtn" class="btn-ghost">Clear</button>
+            </div>
+            <div class="card-body">
+              <form id="noteForm" class="tracker-form">
+                <input type="hidden" id="noteIdInput" />
+                <div class="form-field">
+                  <label for="noteTitleInput">Title *</label>
+                  <input id="noteTitleInput" type="text" required placeholder="e.g., Add QRS-T angle & lead V1-V6 R-wave progression features" />
+                </div>
+
+                <div class="form-row-3">
+                  <div class="form-field">
+                    <label for="noteCategorySelect">Category</label>
+                    <select id="noteCategorySelect">
+                      <option value="feature_idea">Feature Idea</option>
+                      <option value="preprocessing">Preprocessing</option>
+                      <option value="research_note">Research Note</option>
+                      <option value="clinical_insight">Clinical Insight</option>
+                      <option value="paper_note">Paper Note</option>
+                      <option value="todo">To-Do</option>
+                    </select>
+                  </div>
+                  <div class="form-field">
+                    <label for="noteStatusSelect">Status</label>
+                    <select id="noteStatusSelect">
+                      <option value="idea">Idea</option>
+                      <option value="in_progress">In Progress</option>
+                      <option value="implemented">Implemented</option>
+                      <option value="validated">Validated</option>
+                      <option value="discarded">Discarded</option>
+                    </select>
+                  </div>
+                  <div class="form-field">
+                    <label for="notePrioritySelect">Priority</label>
+                    <select id="notePrioritySelect">
+                      <option value="high">High</option>
+                      <option value="medium" selected>Medium</option>
+                      <option value="low">Low</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="form-row-2">
+                  <div class="form-field">
+                    <label for="noteTagsInput">Tags (comma-separated)</label>
+                    <input id="noteTagsInput" type="text" placeholder="e.g., wavelet, mimic-shift, qrs" />
+                  </div>
+                  <div class="form-field">
+                    <label for="noteLinkedModelSelect">Linked Model (optional)</label>
+                    <select id="noteLinkedModelSelect">
+                      <option value="">— None —</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="form-row-2">
+                  <div class="form-field">
+                    <label for="noteLinkedEcgInput">Linked ECG Key (optional)</label>
+                    <div class="inline-input-btn">
+                      <input id="noteLinkedEcgInput" type="number" placeholder="e.g., 8520052" />
+                      <button type="button" id="useCurrentEcgBtn" class="mini-btn" title="Fill with currently open ECG">Current</button>
+                    </div>
+                  </div>
+                  <div class="form-field checkbox-group">
+                    <label class="checkbox-label">
+                      <input id="notePinnedCheckbox" type="checkbox" />
+                      <span>📌 Pin to top</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div class="form-field">
+                  <label for="noteContentInput">Details / Implementation Plan</label>
+                  <textarea
+                    id="noteContentInput"
+                    rows="8"
+                    placeholder="Describe the hypothesis, signal processing steps, expected impact on LVEF prediction, or paper reference…"
+                  ></textarea>
+                </div>
+
+                <div class="form-actions">
+                  <button type="submit" class="btn-primary" id="saveNoteBtn">Save Note</button>
+                  <button type="button" class="btn-danger-ghost" id="deleteNoteBtn" style="display:none;">Delete</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="/static/ecg_canvas.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

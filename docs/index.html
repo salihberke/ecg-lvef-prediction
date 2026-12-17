@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>12-Lead ECG → LVEF Screening Pipeline | ML Engineering Portfolio</title>
+    <meta
+      name="description"
+      content="End-to-end clinical ML, data engineering, and interactive HTML5 Canvas ECG visualization system for detecting reduced LVEF (<40%) across 675k+ 12-lead ECGs on consumer hardware."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <!-- Top Navigation -->
+    <header class="navbar">
+      <div class="container nav-inner">
+        <a class="brand" href="#top">
+          <span class="brand-pulse" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="2 12 6 12 9 4 14 20 17 12 22 12" />
+            </svg>
+          </span>
+          <span>ECG → LVEF ML Pipeline</span>
+        </a>
+
+        <nav class="nav-links" aria-label="Primary">
+          <a href="#demo">Live Demo</a>
+          <a href="#architecture">Architecture</a>
+          <a href="#results">Baseline Results</a>
+          <a href="#milestones">Milestones</a>
+          <a href="#governance">Governance</a>
+        </nav>
+
+        <a
+          class="btn btn-secondary btn-sm"
+          href="https://github.com/salih9280/ecg-lvef-screening"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          View Source on GitHub
+        </a>
+      </div>
+    </header>
+
+    <main id="top">
+      <!-- Hero Section -->
+      <section class="hero">
+        <div class="container">
+          <div class="eyebrow">
+            <span class="eyebrow-dot"></span>
+            ML Engineering Portfolio • Clinical Time-Series Deep Learning
+          </div>
+          <h1>
+            Detecting Reduced <span class="gradient-text">LVEF (&lt; 40%)</span> from
+            12-Lead ECGs at Multi-Hospital Scale
+          </h1>
+          <p class="hero-sub">
+            An end-to-end data engineering, deep learning, and clinician-in-the-loop visualization
+            pipeline spanning <strong>675,000+ 12-lead ECGs</strong> across two hospital cohorts
+            (<strong>EchoNext</strong> &amp; <strong>MIMIC-IV</strong>)—engineered to run on a
+            single consumer workstation (RTX 4060 8 GB VRAM, 15 GiB RAM) with zero-unzip DuckDB
+            analytics, resumable ETL, and memory-mapped GPU streaming.
+          </p>
+
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#demo">Try Interactive 12-Lead ECG Viewer</a>
+            <a
+              class="btn btn-secondary"
+              href="https://github.com/salih9280/ecg-lvef-screening"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              GitHub Repository
+            </a>
+            <a class="btn btn-secondary" href="#milestones">View 5-Phase Roadmap</a>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-value">0.8943</div>
+              <div class="kpi-label">Held-Out Test AUROC</div>
+              <div class="kpi-note">0.6560 AUPRC (4.4× random baseline) on patient-grouped EchoNext test set (n = 4,827)</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-value">170K</div>
+              <div class="kpi-label">Compact 1D-CNN (666 KB)</div>
+              <div class="kpi-note">Trained in ~16 min on RTX 4060 via mmap_mode="r" lazy batch streaming</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-value">675k+</div>
+              <div class="kpi-label">Multi-Hospital ECG Scale</div>
+              <div class="kpi-note">100k EchoNext + 576k MIMIC-IV numeric-LVEF ECGs (248k paired ±30d)</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-value">191 MB</div>
+              <div class="kpi-label">Zero-Unzip DuckDB Warehouse</div>
+              <div class="kpi-note">Queries 10 GB compressed MIMIC .csv.gz in-place with O(1) .npy pointers</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Interactive Synthetic 12-Lead ECG Demo -->
+      <section id="demo" class="section">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <div class="section-kicker">Clinician-in-the-Loop Tooling (Live Browser Port)</div>
+              <h2>Interactive 12-Lead ECG Canvas Renderer</h2>
+              <p class="section-desc">
+                The exact zero-dependency high-DPI HTML5 Canvas engine built for our FastAPI MD
+                review portal (<code>src/viz/web/</code>). Scroll to zoom, drag to pan, switch to
+                <strong>Caliper</strong> mode to measure RR/QRS intervals in milliseconds, or
+                export a 1920px PNG.
+              </p>
+            </div>
+          </div>
+
+          <div class="demo-shell">
+            <div class="demo-privacy-bar">
+              <span>
+                <strong>Zero Clinical Data Mode:</strong> Waveforms below are 100% mathematically
+                synthesized in-browser (Gaussian P-QRS-T + Einthoven/Goldberger equations). No
+                PhysioNet / EchoNext / MIMIC-IV patient records are hosted here.
+              </span>
+              <span>25 mm/s • 250 Hz • 40 ms minor / 200 ms major grid</span>
+            </div>
+
+            <div class="demo-top-controls">
+              <div class="preset-tabs" role="tablist" aria-label="Synthetic ECG archetypes">
+                <button class="preset-btn active" data-preset="lbbb_hfref" type="button">
+                  Wide-QRS / LBBB (Simulated Low LVEF)
+                </button>
+                <button class="preset-btn" data-preset="anterior_scar" type="button">
+                  Anterior Scar / Low-Voltage
+                </button>
+                <button class="preset-btn" data-preset="normal" type="button">
+                  Normal Sinus Rhythm
+                </button>
+              </div>
+
+              <div class="viewer-toolbar">
+                <div class="tool-group" aria-label="Layout">
+                  <button class="tool-btn active" data-layout="3x4" type="button">3×4 + Rhythm</button>
+                  <button class="tool-btn" data-layout="12x1" type="button">12×1 Full</button>
+                </div>
+
+                <div class="tool-group" aria-label="Tool mode">
+                  <button class="tool-btn active" data-tool="pan" type="button">Pan</button>
+                  <button class="tool-btn" data-tool="caliper" type="button">Caliper</button>
+                </div>
+
+                <select id="rhythm-select" class="tool-select" aria-label="Rhythm strip lead">
+                  <option value="II" selected>Rhythm: II</option>
+                  <option value="V1">Rhythm: V1</option>
+                  <option value="V5">Rhythm: V5</option>
+                  <option value="I">Rhythm: I</option>
+                </select>
+
+                <select id="gain-select" class="tool-select" aria-label="Amplitude gain">
+                  <option value="0.65">Gain 0.65×</option>
+                  <option value="1.0" selected>Gain 1.0×</option>
+                  <option value="1.4">Gain 1.4×</option>
+                  <option value="1.8">Gain 1.8×</option>
+                </select>
+
+                <select id="theme-select" class="tool-select" aria-label="Paper theme">
+                  <option value="pink" selected>Pink Paper</option>
+                  <option value="light">Clean Light</option>
+                  <option value="dark">Monitor Dark</option>
+                </select>
+
+                <button id="btn-reset-view" class="btn btn-secondary btn-sm" type="button">
+                  Reset
+                </button>
+                <button id="btn-export-png" class="btn btn-secondary btn-sm" type="button">
+                  PNG
+                </button>
+              </div>
+            </div>
+
+            <div class="demo-meta-strip">
+              <div>
+                <div class="preset-title-row">
+                  <span id="preset-badge" class="preset-badge high">Reduced LVEF (Simulated ~24%)</span>
+                  <span id="preset-risk" style="font-family: var(--font-mono); font-size: 0.78rem; color: var(--text-muted);">
+                    High Risk — Simulated P(LVEF &lt; 40%) = 0.91
+                  </span>
+                </div>
+                <p id="preset-summary" class="preset-summary"></p>
+              </div>
+
+              <div class="interval-box">
+                <span class="iv-label">Vent. Rate</span>
+                <span id="iv-hr" class="iv-val">86 bpm</span>
+              </div>
+              <div class="interval-box">
+                <span class="iv-label">PR Interval</span>
+                <span id="iv-pr" class="iv-val">184 ms</span>
+              </div>
+              <div class="interval-box">
+                <span class="iv-label">QRS Dur.</span>
+                <span id="iv-qrs" class="iv-val">164 ms</span>
+              </div>
+              <div class="interval-box">
+                <span class="iv-label">QTc</span>
+                <span id="iv-qtc" class="iv-val">482 ms</span>
+              </div>
+            </div>
+
+            <div class="ecg-stage">
+              <canvas id="ecg-canvas"></canvas>
+            </div>
+
+            <div class="demo-statusbar">
+              <div class="status-pills">
+                <span id="status-hover">Hover trace for lead &amp; timestamp</span>
+                <span id="status-zoom" class="status-highlight">Zoom: 1.0×</span>
+              </div>
+              <span id="status-caliper">Caliper: drag in Caliper mode to measure Δt / BPM</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- System Architecture & Engineering Highlights -->
+      <section id="architecture" class="section">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <div class="section-kicker">ML Systems &amp; Data Engineering</div>
+              <h2>End-to-End Architecture &amp; Solved Bottlenecks</h2>
+              <p class="section-desc">
+                Built to handle multi-institutional clinical waveforms without cloud clusters or
+                redundant disk copies, while catching subtle cross-hospital failure modes before
+                external validation.
+              </p>
+            </div>
+          </div>
+
+          <!-- Inline SVG System Architecture Diagram -->
+          <div class="arch-card" aria-label="System architecture diagram">
+            <svg class="arch-svg" viewBox="0 0 1120 270" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+                </marker>
+                <linearGradient id="boxGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#172440" />
+                  <stop offset="100%" stop-color="#10182b" />
+                </linearGradient>
+              </defs>
+
+              <!-- Arrows -->
+              <line x1="188" y1="135" x2="226" y2="135" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow)" />
+              <line x1="406" y1="135" x2="444" y2="135" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow)" />
+              <!-- Branch from DuckDB to Portal (top) and Tensor ETL (bottom) -->
+              <path d="M 624 110 C 655 110, 650 62, 682 62" fill="none" stroke="#10b981" stroke-width="2" marker-end="url(#arrow)" />
+              <path d="M 624 160 C 655 160, 650 202, 682 202" fill="none" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow)" />
+              <!-- Tensor ETL to Models to Eval -->
+              <line x1="872" y1="202" x2="908" y2="202" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow)" />
+              <path d="M 998 148 L 998 112" fill="none" stroke="#a78bfa" stroke-width="2" marker-end="url(#arrow)" />
+
+              <!-- Node 1: PhysioNet Sources -->
+              <rect x="10" y="72" width="176" height="126" rx="12" fill="url(#boxGrad)" stroke="#334155" stroke-width="1.5" />
+              <text x="24" y="98" fill="#38bdf8" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">01 • SOURCES</text>
+              <text x="24" y="122" fill="#f8fafc" font-family="Inter, sans-serif" font-size="13.5" font-weight="700">PhysioNet Cohorts</text>
+              <text x="24" y="144" fill="#94a3b8" font-family="Inter, sans-serif" font-size="11.5">• EchoNext 1.1.1 (100k)</text>
+              <text x="24" y="162" fill="#94a3b8" font-family="Inter, sans-serif" font-size="11.5">• MIMIC-IV v3.1 (10 GB)</text>
+              <text x="24" y="180" fill="#94a3b8" font-family="Inter, sans-serif" font-size="11.5">• MIMIC-Echo + ECG</text>
+
+              <!-- Node 2: Selective ETL -->
+              <rect x="230" y="72" width="176" height="126" rx="12" fill="url(#boxGrad)" stroke="#334155" stroke-width="1.5" />
+              <text x="244" y="98" fill="#38bdf8" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">02 • INGESTION</text>
+              <text x="244" y="122" fill="#f8fafc" font-family="Inter, sans-serif" font-size="13.5" font-weight="700">Selective ETL</text>
+              <text x="244" y="144" fill="#94a3b8" font-family="Inter, sans-serif" font-size="11.5">• 6-worker HTTP sync</text>
+              <text x="244" y="162" fill="#94a3b8" font-family="Inter, sans-serif" font-size="11.5">• 429/5xx backoff + .part</text>
+              <text x="244" y="180" fill="#6ee7b7" font-family="JetBrains Mono, monospace" font-size="11">576k LVEF ECGs synced</text>
+
+              <!-- Node 3: DuckDB Warehouse -->
+              <rect x="448" y="64" width="176" height="142" rx="12" fill="url(#boxGrad)" stroke="#38bdf8" stroke-width="1.6" />
+              <text x="462" y="90" fill="#38bdf8" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">03 • WAREHOUSE</text>
+              <text x="462" y="114" fill="#f8fafc" font-family="Inter, sans-serif" font-size="13.5" font-weight="700">DuckDB (191 MB)</text>
+              <text x="462" y="136" fill="#94a3b8" font-family="Inter, sans-serif" font-size="11.5">• Zero-unzip .csv.gz views</text>
+              <text x="462" y="154" fill="#94a3b8" font-family="Inter, sans-serif" font-size="11.5">• Sentinel SQL cleaning</text>
+              <text x="462" y="172" fill="#94a3b8" font-family="Inter, sans-serif" font-size="11.5">• O(1) split_row_idx ptrs</text>
+              <text x="462" y="190" fill="#94a3b8" font-family="Inter, sans-serif" font-size="11.5">• ±30d ECG–Echo pairs</text>
+
+              <!-- Node 4A: Clinician Portal -->
+              <rect x="686" y="14" width="186" height="96" rx="12" fill="url(#boxGrad)" stroke="#10b981" stroke-width="1.5" />
+              <text x="700" y="38" fill="#34d399" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">04A • HITL PORTAL</text>
+              <text x="700" y="60" fill="#f8fafc" font-family="Inter, sans-serif" font-size="13.5" font-weight="700">FastAPI + Canvas UI</text>
+              <text x="700" y="80" fill="#94a3b8" font-family="Inter, sans-serif" font-size="11.5">• 3×4 ECG + Calipers + EDA</text>
+              <text x="700" y="97" fill="#94a3b8" font-family="Inter, sans-serif" font-size="11.5">• md_reviews &amp; Registry</text>
+
+              <!-- Node 4B: Unified Tensor Pipeline -->
+              <rect x="686" y="148" width="186" height="108" rx="12" fill="url(#boxGrad)" stroke="#334155" stroke-width="1.5" />
+              <text x="700" y="172" fill="#38bdf8" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">04B • SIGNAL ETL</text>
+              <text x="700" y="194" fill="#f8fafc" font-family="Inter, sans-serif" font-size="13.5" font-weight="700">Unified Tensors</text>
+              <text x="700" y="214" fill="#94a3b8" font-family="Inter, sans-serif" font-size="11.5">• Swap MIMIC aVF↔aVL</text>
+              <text x="700" y="231" fill="#94a3b8" font-family="Inter, sans-serif" font-size="11.5">• 500→250 Hz + NaN fix</text>
+              <text x="700" y="247" fill="#6ee7b7" font-family="JetBrains Mono, monospace" font-size="10.5">mmap (N, 1, 2500, 12)</text>
+
+              <!-- Node 5: Deep Learning Models -->
+              <rect x="912" y="148" width="196" height="108" rx="12" fill="url(#boxGrad)" stroke="#334155" stroke-width="1.5" />
+              <text x="926" y="172" fill="#38bdf8" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">05 • MODELING</text>
+              <text x="926" y="194" fill="#f8fafc" font-family="Inter, sans-serif" font-size="13.5" font-weight="700">Deep 1D Architectures</text>
+              <text x="926" y="214" fill="#94a3b8" font-family="Inter, sans-serif" font-size="11.5">• 170K 1D-CNN (Verified)</text>
+              <text x="926" y="231" fill="#94a3b8" font-family="Inter, sans-serif" font-size="11.5">• 1D-ResNet + Augment</text>
+              <text x="926" y="247" fill="#94a3b8" font-family="Inter, sans-serif" font-size="11.5">• Tabular + SHD Multi-Task</text>
+
+              <!-- Node 6: Validation -->
+              <rect x="912" y="14" width="196" height="96" rx="12" fill="url(#boxGrad)" stroke="#a78bfa" stroke-width="1.5" />
+              <text x="926" y="38" fill="#c4b5fd" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">06 • EVALUATION</text>
+              <text x="926" y="60" fill="#f8fafc" font-family="Inter, sans-serif" font-size="13.5" font-weight="700">Internal &amp; External Eval</text>
+              <text x="926" y="80" fill="#6ee7b7" font-family="JetBrains Mono, monospace" font-size="11">EchoNext: 0.8943 AUROC</text>
+              <text x="926" y="97" fill="#94a3b8" font-family="Inter, sans-serif" font-size="11.5">• MIMIC Zero-Shot / Fine-Tune</text>
+            </svg>
+          </div>
+
+          <!-- 6 Engineering Deep-Dive Cards -->
+          <div class="cards-grid">
+            <article class="eng-card">
+              <span class="eng-tag">Storage &amp; SQL Engineering</span>
+              <h3>Zero-Unzip DuckDB Warehouse</h3>
+              <p>
+                Exposed 10 GB of compressed MIMIC-IV <code>.csv.gz</code> tables as DuckDB SQL
+                views (<code>v_mimic_*</code>) while materializing compact cohort tables and
+                deterministic 0-based <code>split_row_idx</code> pointers into external
+                <code>.npy</code> waveform arrays.
+              </p>
+              <div class="eng-metric">191 MB DB • avoids 50+ GB uncompressed CSV bloat</div>
+            </article>
+
+            <article class="eng-card">
+              <span class="eng-tag">Systems Performance</span>
+              <h3>Memory-Mapped GPU Streaming</h3>
+              <p>
+                Loading the 17.4 GB EchoNext training tensor into 15 GiB RAM caused 3.5 GB swap
+                thrashing. Replaced eager loading with a lazy <code>np.load(..., mmap_mode="r")</code>
+                sequence that slices only <code>(64, 2500, 12)</code> (~7.7 MB) per batch.
+              </p>
+              <div class="eng-metric">~7.7 MB/batch RAM • 16-min 10-epoch training on RTX 4060</div>
+            </article>
+
+            <article class="eng-card">
+              <span class="eng-tag">Data Quality &amp; Domain Shift</span>
+              <h3>Cross-Hospital Lead-Swap Discovery</h3>
+              <p>
+                Spot-checking 500 raw MIMIC-IV-ECG WFDB headers revealed MIMIC orders leads
+                <strong>aVF → aVL</strong> whereas EchoNext uses <strong>aVL → aVF</strong>,
+                alongside <code>500 → 250 Hz</code> resampling, <code>~1.4%</code> NaN dropouts,
+                and hardware sentinel codes (<code>29999</code>, <code>61440</code>, <code>±32767</code>).
+              </p>
+              <div class="eng-metric">Caught 500/500 lead mismatch before external eval</div>
+            </article>
+
+            <article class="eng-card">
+              <span class="eng-tag">Fault-Tolerant ETL</span>
+              <h3>Resumable Selective Cohort Sync</h3>
+              <p>
+                Built multithreaded PhysioNet sync scripts (<code>src/etl/</code>) with thread-local
+                HTTP keep-alive, exponential backoff on <code>429/5xx</code>, atomic
+                <code>.part → os.replace</code> writes, and disk pruning of non-LVEF subjects.
+              </p>
+              <div class="eng-metric">576,287 ECGs synced • 42,230 pruned (~4.74 GB saved)</div>
+            </article>
+
+            <article class="eng-card">
+              <span class="eng-tag">ML Evaluation Rigor</span>
+              <h3>Leakage-Free &amp; Imbalance-Aware</h3>
+              <p>
+                Enforced strict patient-level grouping (EchoNext <code>val</code>/<code>test</code>
+                restricted to 1 latest ECG/patient; MIMIC grouped by <code>subject_id</code>).
+                Evaluated with AUROC &amp; AUPRC rather than misleading accuracy under 14.9%
+                prevalence, paired with inverse-frequency class weights.
+              </p>
+              <div class="eng-metric">4.40× AUPRC lift over random • zero patient leakage</div>
+            </article>
+
+            <article class="eng-card">
+              <span class="eng-tag">Human-in-the-Loop MLOps</span>
+              <h3>Clinician Review &amp; Experiment Portal</h3>
+              <p>
+                Built a FastAPI + HTML5 Canvas web app (<code>src/viz/web/</code>) backed by
+                persistent DuckDB tables (<code>md_reviews</code>, <code>thesis_models</code>,
+                <code>thesis_notes</code>) using <code>CREATE TABLE IF NOT EXISTS</code> so MD
+                annotations and experiment logs survive full DB rebuilds.
+              </p>
+              <div class="eng-metric">CSV/Markdown export • persistent clinical error review</div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Verified Baseline Results -->
+      <section id="results" class="section">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <div class="section-kicker">Verified Benchmarks • EchoNext v1.1.1</div>
+              <h2>Baseline 1D-CNN Results (LVEF &lt; 40%)</h2>
+              <p class="section-desc">
+                Before scaling to 1D-ResNets and multimodal fusion, a compact 170K-parameter 1D-CNN
+                verified end-to-end tensor alignment, patient-grouped evaluation, and memory-mapped
+                GPU throughput.
+              </p>
+            </div>
+          </div>
+
+          <div class="results-layout">
+            <!-- Left: Metrics & Split Table -->
+            <div class="panel">
+              <h3>Discrimination &amp; Imbalance Metrics</h3>
+
+              <div class="metric-bar-row">
+                <div class="metric-bar-head">
+                  <span>Validation AUROC (n = 4,112)</span>
+                  <strong>0.9068</strong>
+                </div>
+                <div class="bar-track"><div class="bar-fill bar-blue" style="width: 90.68%"></div></div>
+              </div>
+
+              <div class="metric-bar-row">
+                <div class="metric-bar-head">
+                  <span>Held-Out Test AUROC (n = 4,827)</span>
+                  <strong>0.8943</strong>
+                </div>
+                <div class="bar-track"><div class="bar-fill bar-blue" style="width: 89.43%"></div></div>
+              </div>
+
+              <div class="metric-bar-row">
+                <div class="metric-bar-head">
+                  <span>Validation AUPRC (vs. 0.159 random)</span>
+                  <strong>0.7019 (4.41×)</strong>
+                </div>
+                <div class="bar-track"><div class="bar-fill bar-emerald" style="width: 70.19%"></div></div>
+              </div>
+
+              <div class="metric-bar-row">
+                <div class="metric-bar-head">
+                  <span>Held-Out Test AUPRC (vs. 0.149 random)</span>
+                  <strong>0.6560 (4.40×)</strong>
+                </div>
+                <div class="bar-track"><div class="bar-fill bar-emerald" style="width: 65.6%"></div></div>
+              </div>
+
+              <div class="metric-bar-row">
+                <div class="metric-bar-head">
+                  <span>Random Classifier AUPRC Baseline (Test)</span>
+                  <strong>0.1490</strong>
+                </div>
+                <div class="bar-track"><div class="bar-fill bar-muted" style="width: 14.9%"></div></div>
+              </div>
+
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>EchoNext Split</th>
+                    <th class="num">Numeric LVEF</th>
+                    <th class="num">Prevalence (&lt;40%)</th>
+                    <th class="num">AUROC</th>
+                    <th class="num">AUPRC</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Train</td>
+                    <td class="num">66,018</td>
+                    <td class="num">20.6%</td>
+                    <td class="num">—</td>
+                    <td class="num">—</td>
+                  </tr>
+                  <tr>
+                    <td>Validation</td>
+                    <td class="num">4,112</td>
+                    <td class="num">15.9%</td>
+                    <td class="num">0.9068</td>
+                    <td class="num">0.7019</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Held-Out Test</strong></td>
+                    <td class="num"><strong>4,827</strong></td>
+                    <td class="num"><strong>14.9%</strong></td>
+                    <td class="num"><strong>0.8943</strong></td>
+                    <td class="num"><strong>0.6560</strong></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Right: Compact Model Architecture -->
+            <div class="panel">
+              <h3>Baseline Architecture (170,625 Params • 666.5 KB)</h3>
+              <div class="arch-stack">
+                <div class="layer-row">
+                  <span>Input Tensor (12-Lead ECG)</span>
+                  <span>(2500, 12) • 10 s @ 250 Hz</span>
+                </div>
+                <div class="layer-row">
+                  <span>Block 1: Conv1D(32, k=7) → BN → ReLU → MaxPool(2)</span>
+                  <span>(1250, 32)</span>
+                </div>
+                <div class="layer-row">
+                  <span>Block 2: Conv1D(64, k=5) → BN → ReLU → MaxPool(2)</span>
+                  <span>(625, 64)</span>
+                </div>
+                <div class="layer-row">
+                  <span>Block 3: Conv1D(128, k=5) → BN → ReLU → MaxPool(2)</span>
+                  <span>(312, 128)</span>
+                </div>
+                <div class="layer-row">
+                  <span>Block 4: Conv1D(256, k=3) → BN → ReLU → GAP1D</span>
+                  <span>(256,)</span>
+                </div>
+                <div class="layer-row">
+                  <span>Head: Dropout(0.3) → Dense(64, ReLU) → Dense(1, σ)</span>
+                  <span>P(LVEF &lt; 40%)</span>
+                </div>
+              </div>
+
+              <div class="spec-pills">
+                <span class="spec-pill">Adam lr=1e-3</span>
+                <span class="spec-pill">BCE + class_weight {0:1.0, 1:3.85}</span>
+                <span class="spec-pill">ReduceLROnPlateau(p=2)</span>
+                <span class="spec-pill">EarlyStopping(val_auroc, p=4)</span>
+                <span class="spec-pill">Best Epoch: 6 (~16 min)</span>
+                <span class="spec-pill">GPU: RTX 4060 8 GB</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5-Phase Milestone Roadmap (Synced with Technical Brief) -->
+      <section id="milestones" class="section">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <div class="section-kicker">Work Breakdown Structure &amp; Progress</div>
+              <h2>5-Phase Engineering Milestones</h2>
+              <p class="section-desc">
+                Tracked via Conventional Commits, semantic milestone tags, and persistent DuckDB
+                experiment logs—separating verified completed deliverables from active next phases.
+              </p>
+            </div>
+
+            <div class="filter-bar" role="group" aria-label="Filter milestones by status">
+              <button class="filter-btn active" data-milestone-filter="all" type="button">All Phases (5)</button>
+              <button class="filter-btn" data-milestone-filter="completed" type="button">Completed (2)</button>
+              <button class="filter-btn" data-milestone-filter="in_progress" type="button">In Progress (2)</button>
+              <button class="filter-btn" data-milestone-filter="planned" type="button">Planned (1)</button>
+            </div>
+          </div>
+
+          <div class="milestone-list">
+            <article class="milestone-card" data-status="completed">
+              <div class="milestone-head">
+                <h3>Phase 0 — Environment &amp; Multi-Hospital Data Acquisition</h3>
+                <span class="status-badge completed">Completed</span>
+              </div>
+              <ul class="milestone-items">
+                <li>Built reproducible Conda environment (<code>environment.yml</code>: Python 3.11, PyTorch CUDA 12.4, DuckDB, WFDB, SciPy, FastAPI).</li>
+                <li>Acquired PhysioNet <strong>EchoNext 1.1.1</strong> (~23 GB, 100k ECGs across 36,286 patients), <strong>MIMIC-IV v3.1</strong> (~10 GB compressed), and <strong>MIMIC-Echo</strong> (181 MB, 206,488 studies).</li>
+                <li>Selectively synced <strong>576,287 MIMIC-IV-ECG</strong> waveforms across 66,613 numeric-LVEF subjects (~67 GB vs. ~97 GB full) and pruned 42,230 non-LVEF ECGs (~4.74 GB saved).</li>
+              </ul>
+            </article>
+
+            <article class="milestone-card" data-status="completed">
+              <div class="milestone-head">
+                <h3>Phase 1 — Zero-Unzip Analytical Database &amp; Clinician Visualization</h3>
+                <span class="status-badge completed">Completed</span>
+              </div>
+              <ul class="milestone-items">
+                <li>Materialized <strong><code>thesis.duckdb</code> (191 MB)</strong> via <code>src/db/build_db.py</code>: zero-unzip <code>v_mimic_*</code> views, sentinel cleaning, <code>mimic_ecg_echo_pairs</code> (248,032 ±30d pairs; 81,818 ±24h; 179,778 ±7d), and 0-based <code>.npy</code> row offsets.</li>
+                <li>Built hospital-standard 3×4 + rhythm strip Matplotlib plotter (<code>src/viz/ecg_plot.py</code>) and EchoNext 100k cohort EDA notebook.</li>
+                <li>Shipped local <strong>FastAPI + HTML5 Canvas</strong> clinician platform (<code>src/viz/web/</code>) with 25 mm/s grid, digital calipers, live EDA, persistent <code>md_reviews</code>, <code>thesis_models</code> registry, and <code>thesis_notes</code>.</li>
+                <li><em>Minor pending extensions:</em> MIMIC QTc derivation, deterministic patient-grouped (<code>subject_id</code>) MIMIC split, optional cardiac labs (NT-proBNP, Troponin, Creatinine, K+).</li>
+              </ul>
+            </article>
+
+            <article class="milestone-card" data-status="in_progress">
+              <div class="milestone-head">
+                <h3>Phase 2 — MIMIC Waveform ETL &amp; Unified Tensor Pipeline</h3>
+                <span class="status-badge in_progress">In Progress</span>
+              </div>
+              <ul class="milestone-items">
+                <li><strong>Done:</strong> Resumable multithreaded downloader/sync scripts and 500-record WFDB spot-check uncovering the <code>aVF ↔ aVL</code> lead swap and <code>~1.4%</code> NaN dropout rate.</li>
+                <li><strong>Next:</strong> Implement <code>load_mimic_waveform()</code> + batch tensor ETL converting MIMIC 500 Hz raw mV WFDB files → EchoNext-matched <code>(N, 1, 2500, 12)</code> 250 Hz <code>mmap</code> <code>.npy</code> tensors with lead reordering, NaN/flatline flagging, and cross-hospital amplitude distribution checks.</li>
+              </ul>
+            </article>
+
+            <article class="milestone-card" data-status="in_progress">
+              <div class="milestone-head">
+                <h3>Phase 3 — Deep Learning Modeling &amp; Cross-Hospital External Validation</h3>
+                <span class="status-badge in_progress">In Progress</span>
+              </div>
+              <ul class="milestone-items">
+                <li><strong>Done:</strong> Verified 170K-parameter 1D-CNN baseline on EchoNext (<code>LVEF &lt; 40%</code>: <strong>Val AUROC 0.9068</strong>, <strong>Test AUROC 0.8943</strong>, <strong>Test AUPRC 0.6560</strong>).</li>
+                <li><strong>Next:</strong> Scale to <strong>1D-ResNet</strong> with ECG augmentations (noise, baseline wander, time shift, lead dropout), <strong>multimodal fusion</strong> with the 7 standardized tabular intervals (<code>age, sex, HR, PR, QRS, QTc</code>), and <strong>multi-task learning</strong> (LVEF cutoffs ≤35%/&lt;40%/≤45% + 12 SHD auxiliary heads).</li>
+                <li><strong>External Validation:</strong> Zero-shot transfer &amp; fine-tuning from EchoNext (Columbia/Allen) → MIMIC-IV (BIDMC) across temporal windows (<code>±24h</code>, <code>±7d</code>, <code>±30d</code>).</li>
+              </ul>
+            </article>
+
+            <article class="milestone-card" data-status="planned">
+              <div class="milestone-head">
+                <h3>Phase 4 — Clinical Error Analysis, Fairness Auditing &amp; Reproducibility</h3>
+                <span class="status-badge planned">Planned</span>
+              </div>
+              <ul class="milestone-items">
+                <li>Export CONSORT cohort flowcharts, Table 1 demographics, ROC/PR/calibration curves, and sensitivity/specificity operating points for clinical triage.</li>
+                <li>Conduct demographic &amp; clinical subgroup fairness audits (age, sex, inpatient/ED/outpatient setting, pacing/arrhythmias) and MD review of false positives/negatives via <code>md_reviews</code>.</li>
+                <li>Publish final reproducible training scripts, model cards, and thesis documentation.</li>
+              </ul>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Hardware Constraints, Governance & Tech Stack -->
+      <section id="governance" class="section">
+        <div class="container">
+          <div class="two-col">
+            <div class="panel">
+              <h3>Data Governance &amp; Clinical Compliance</h3>
+              <p style="color: var(--text-muted); font-size: 0.9rem; margin-top: 0;">
+                Healthcare ML engineering requires strict privacy discipline. Both
+                <strong>EchoNext</strong> and <strong>MIMIC-IV</strong> are de-identified under
+                HIPAA Safe Harbor and governed by <strong>PhysioNet Credentialed Data Use Agreements
+                (DUAs)</strong>.
+              </p>
+              <ul class="milestone-items">
+                <li><strong>Zero clinical data in Git:</strong> Strict <code>.gitignore</code> blocks <code>data/</code>, <code>*.duckdb</code>, <code>*.npy</code>, WFDB binaries, CSVs, and checkpoints; all notebooks are stripped of patient-level outputs prior to publishing.</li>
+                <li><strong>Local-only clinical review:</strong> The real-data FastAPI portal runs strictly on local/private LAN—never exposed publicly.</li>
+                <li><strong>Screening scope:</strong> Designed strictly as a non-invasive clinical decision-support triage tool, not a standalone replacement for echocardiography.</li>
+              </ul>
+            </div>
+
+            <div class="panel">
+              <h3>Workstation Constraints &amp; Tech Stack</h3>
+              <p style="color: var(--text-muted); font-size: 0.9rem; margin-top: 0;">
+                Every architectural choice—zero-unzip SQL, selective cohort pruning, memory-mapped
+                batches, and a 666 KB baseline CNN—was driven by real local compute constraints:
+                <strong>RTX 4060 (8 GB VRAM)</strong>, <strong>15 GiB RAM</strong>, and a
+                <strong>219 GB SSD</strong>.
+              </p>
+              <div class="stack-wall">
+                <span class="stack-chip">Python 3.11</span>
+                <span class="stack-chip">PyTorch + CUDA 12.4</span>
+                <span class="stack-chip">TensorFlow / Keras</span>
+                <span class="stack-chip">DuckDB</span>
+                <span class="stack-chip">NumPy mmap</span>
+                <span class="stack-chip">FastAPI</span>
+                <span class="stack-chip">HTML5 Canvas</span>
+                <span class="stack-chip">WFDB</span>
+                <span class="stack-chip">SciPy</span>
+                <span class="stack-chip">scikit-learn</span>
+                <span class="stack-chip">SQL</span>
+                <span class="stack-chip">Git / Conventional Commits</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="container footer-inner">
+        <span>Built by <strong>Salih Beraslan</strong> • 12-Lead ECG → LVEF Screening Pipeline</span>
+        <span>
+          <a href="https://github.com/salih9280/ecg-lvef-screening" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
+          &nbsp;•&nbsp;
+          <a href="#demo">Interactive Demo</a>
+          &nbsp;•&nbsp;
+          <a href="#milestones">Milestones</a>
+        </span>
+      </div>
+    </footer>
+
+    <script src="ecg_canvas.js"></script>
+    <script src="synthetic_ecg.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

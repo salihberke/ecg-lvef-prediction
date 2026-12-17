@@ -1,0 +1,27 @@
+name: thesis
+channels:
+  - pytorch
+  - nvidia
+  - conda-forge
+  - defaults
+dependencies:
+  - python=3.11
+  - pytorch
+  - torchvision
+  - torchaudio
+  - pytorch-cuda=12.4
+  - numpy
+  - pandas
+  - scipy
+  - scikit-learn
+  - pyarrow
+  - matplotlib
+  - tqdm
+  - jupyterlab
+  - pip
+  - pip:
+      - duckdb
+      - wfdb
+      - pydicom
+      - fastapi
+      - uvicorn

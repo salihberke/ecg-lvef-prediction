@@ -1,0 +1,66 @@
+# ==============================================================================
+# Clinical Datasets & Derived Binaries (NEVER commit — PhysioNet DUA + size)
+# ==============================================================================
+data/
+*.duckdb
+*.duckdb.wal
+*.csv
+*.csv.gz
+*.tsv
+*.parquet
+*.npy
+*.npz
+*.h5
+*.hdf5
+*.hea
+*.dat
+*.dcm
+*.tar
+*.tar.gz
+*.zip
+
+# Literature PDFs (keep references in notes.md instead of binary PDFs)
+articles/*.pdf
+
+# ==============================================================================
+# Model Checkpoints, Logs & Experiment Outputs
+# ==============================================================================
+checkpoints/
+outputs/
+results/
+runs/
+logs/
+wandb/
+mlruns/
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.safetensors
+
+# ==============================================================================
+# Python & Jupyter
+# ==============================================================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# ==============================================================================
+# OS / Editor / Scratch
+# ==============================================================================
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+wget-log*
+nvim.log
