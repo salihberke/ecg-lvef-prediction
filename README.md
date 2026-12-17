@@ -2,7 +2,7 @@
 
 **End-to-end clinical ML, data engineering, and clinician-in-the-loop visualization system for detecting reduced Left Ventricular Ejection Fraction (`LVEF < 40%`) from standard 10-second 12-lead ECGs.**
 
-> **Data Governance Notice:** This repository contains **code, schemas, architecture, and synthetic demos only**. Zero patient records, waveforms, or PhysioNet clinical datasets are stored in this repository or its Git history.
+> **Data Governance Notice:** This repository contains **code, schemas, and architecture documentation only**. Zero patient records, waveforms, or PhysioNet clinical datasets are stored in this repository or its Git history.
 
 ![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
 ![DuckDB](https://img.shields.io/badge/DuckDB-Zero--Unzip_SQL-FFF000?logo=duckdb&logoColor=black)
@@ -11,7 +11,6 @@
 ![Params](https://img.shields.io/badge/Baseline_Size-170K_params_(666_KB)-10B981)
 ![License: MIT](https://img.shields.io/badge/License-MIT-slate)
 
-- **Interactive Showcase (GitHub Pages):** [`docs/index.html`](docs/index.html) *(includes a live HTML5 Canvas 12-lead ECG viewer running on 100% synthetic waveforms)*
 - **Project Roadmap:** [`ROADMAP.md`](ROADMAP.md)
 
 ---
@@ -91,12 +90,6 @@ Evaluated on official **patient-grouped splits** (validation and test contain st
 
 ```text
 .
-├── docs/                           # GitHub Pages showcase + interactive synthetic 12-lead ECG demo
-│   ├── index.html                  # Portfolio landing page (ML Engineer showcase)
-│   ├── ecg_canvas.js               # Zero-dependency high-DPI HTML5 Canvas ECG engine
-│   ├── synthetic_ecg.js            # Mathematical 12-lead ECG generator (zero patient data)
-│   ├── app.js                      # Interactive demo controls & milestone UI
-│   └── styles.css                  # Responsive UI styling
 ├── src/
 │   ├── db/
 │   │   ├── __init__.py             # DuckDB connection helpers & O(1) mmap waveform loader
@@ -119,13 +112,6 @@ Evaluated on official **patient-grouped splits** (validation and test contain st
 
 ## Local Setup & Usage
 
-### 1. Preview the Interactive Showcase (Zero Data Required)
-```bash
-python3 -m http.server 8080 --directory docs
-# Open http://localhost:8080 in your browser
-```
-
-### 2. Reproducible Python Environment (for Credentialed PhysioNet Users)
 Both EchoNext and MIMIC-IV require [PhysioNet Credentialed Access](https://physionet.org/) and adherence to the PhysioNet Data Use Agreement (DUA). Place downloaded datasets under `data/` (excluded via `.gitignore`).
 
 ```bash
