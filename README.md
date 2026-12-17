@@ -20,7 +20,7 @@
 
 Echocardiography is the gold standard for diagnosing Heart Failure with Reduced Ejection Fraction (HFrEF, `LVEF < 40%`), but it is costly and capacity-constrained. Standard 12-lead ECGs are ubiquitous, inexpensive, and take 10 seconds.
 
-This project builds a **reproducible, low-footprint ML engineering pipeline** across two major hospital cohorts—**EchoNext 1.1.1** (100,000 ECGs, Columbia/Allen) and **MIMIC-IV v3.1 + MIMIC-Echo + MIMIC-IV-ECG** (576,287 numeric-LVEF-patient ECGs, BIDMC)—engineered to run on a single consumer workstation (**NVIDIA RTX 4060 8 GB VRAM, 15 GiB RAM, 219 GB SSD**):
+This project builds a **reproducible, low-footprint ML engineering pipeline** across two major hospital cohorts—**EchoNext 1.1.1** (100,000 ECGs, Columbia/Allen) and **MIMIC-IV v3.1 + MIMIC-Echo + MIMIC-IV-ECG** (576,287 numeric-LVEF-patient ECGs, BIDMC)—engineered to run on a single consumer workstation:
 
 | Engineering Pillar | Concrete Implementation | Impact |
 | :--- | :--- | :--- |
