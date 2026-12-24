@@ -1,71 +1,115 @@
-# 12-Lead ECG → LVEF Prediction Pipeline
+# Ejection Fraction Estimation from ECG Signals Using Machine Learning Methods for the Early Diagnosis of Heart Failure
 
-**End-to-end clinical ML, data engineering, and clinician-in-the-loop visualization system for detecting reduced Left Ventricular Ejection Fraction (`LVEF < 40%`) from standard 10-second 12-lead ECGs.**
+**End-to-end multi-hospital clinical ML, data engineering, and clinician-in-the-loop visualization pipeline for screening reduced Left Ventricular Ejection Fraction (`LVEF ≤ 40%`) from standard 10-second 12-lead ECGs.**
+
+> **Academic Context:** BIM437 Computer Engineering Design — Senior Design Project, Department of Computer Engineering, **Eskişehir Technical University**
 
 > **Data Governance Notice:** This repository contains **code, schemas, and architecture documentation only**. Zero patient records, waveforms, or PhysioNet clinical datasets are stored in this repository or its Git history.
 
 ![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
-![DuckDB](https://img.shields.io/badge/DuckDB-Zero--Unzip_SQL-FFF000?logo=duckdb&logoColor=black)
+![PyTorch](https://img.shields.io/badge/PyTorch-Deep_Learning-EE4C2C?logo=pytorch&logoColor=white)
+![DuckDB](https://img.shields.io/badge/DuckDB-Analytical_SQL-FFF000?logo=duckdb&logoColor=black)
 ![FastAPI](https://img.shields.io/badge/FastAPI-Clinician_Portal-009688?logo=fastapi&logoColor=white)
 ![Test AUROC](https://img.shields.io/badge/EchoNext_Test_AUROC-0.8943-2563EB)
 ![Params](https://img.shields.io/badge/Baseline_Size-170K_params_(666_KB)-10B981)
 ![License: MIT](https://img.shields.io/badge/License-MIT-slate)
 
-- **Project Roadmap:** [`ROADMAP.md`](ROADMAP.md)
+---
+
+## Clinical Background & Objectives
+
+Heart Failure with Reduced Ejection Fraction (HFrEF, **`LVEF ≤ 40%`**) frequently progresses silently until acute hospitalization. Left Ventricular Ejection Fraction measures the percentage of blood pumped out of the left ventricle per contraction (`≤ 40%` Reduced · `41–49%` Mildly Reduced · `≥ 50%` Preserved).
+
+| Modality | Typical Clinical Workflow | Availability & Cost | Role in This Project |
+| :--- | :--- | :--- | :--- |
+| **Echocardiogram (Ultrasound)** | 30–45 min, requires specialist | High cost, capacity-constrained | Gold-standard ground-truth LVEF labels for training & validation |
+| **12-Lead ECG + AI Screening** | 5–10 min clinical workflow (10 s capture) | Ubiquitous, low-cost, primary-care ready | Non-invasive pre-screening input to flag high-risk `LVEF ≤ 40%` cases early |
+
+### Primary Goals & Original Value
+1. **Early Non-Invasive Screening (`LVEF ≤ 40%`)**: Train deep learning models on paired ECG–Echo records so a routine 12-lead ECG alone can flag patients needing confirmatory echocardiography.
+2. **Multi-Hospital Cohort Unification (`~676,000` ECGs)**: Harmonize **EchoNext 1.1.1** (`100,000` ECGs) and **MIMIC-IV + Echo/ECG** (`576,287` ECGs) across two distinct hospital systems into one reproducible pipeline for real-world generalization.
+3. **Consumer-Hardware Reproducibility**: Engineer DuckDB SQL analytics and memory-mapped tensor streaming so >100 GB clinical cohorts run cleanly on a single student workstation (`RTX 4060 8 GB`, `15 GB RAM`).
 
 ---
 
-## Executive Summary
-
-Echocardiography is the gold standard for diagnosing Heart Failure with Reduced Ejection Fraction (HFrEF, `LVEF < 40%`), but it is costly and capacity-constrained. Standard 12-lead ECGs are ubiquitous, inexpensive, and take 10 seconds.
-
-This project builds a **reproducible, low-footprint ML engineering pipeline** across two major hospital cohorts—**EchoNext 1.1.1** (100,000 ECGs, Columbia/Allen) and **MIMIC-IV v3.1 + MIMIC-Echo + MIMIC-IV-ECG** (576,287 numeric-LVEF-patient ECGs, BIDMC)—engineered to run on a single consumer workstation:
+## Engineering Pillars
 
 | Engineering Pillar | Concrete Implementation | Impact |
 | :--- | :--- | :--- |
-| **Analytical Storage** | Zero-unzip DuckDB SQL views over 10 GB MIMIC `.csv.gz` + materialized cohort indexes & 0-based `.npy` row pointers ([`src/db/build_db.py`](src/db/build_db.py)) | **191 MB** unified DB; avoids ~50+ GB uncompressed CSV bloat |
+| **Analytical Metadata DB** | DuckDB SQL views directly over compressed MIMIC `.csv.gz` files + materialized cohort indexes & 0-based `.npy` row pointers ([`src/db/build_db.py`](src/db/build_db.py)) | Queries clinical tables directly without decompressing ~50+ GB of raw CSVs |
 | **Resumable Selective ETL** | Multithreaded PhysioNet WFDB downloader with keep-alive, `429/5xx` exponential backoff, atomic `.part` writes, and cohort pruning ([`src/etl/`](src/etl/)) | Synced **576,287** numeric-LVEF ECGs; pruned 42,230 non-LVEF ECGs (**~4.74 GB** reclaimed) |
-| **Domain-Shift & Data Quality** | Detected cross-hospital **`aVL ↔ aVF` lead-order swap** (500/500 MIMIC spot-check), `500 → 250 Hz` mismatch, `~1.4%` WFDB `NaN` dropouts, and SQL hardware sentinel cleaning | Prevents silent accuracy collapse during cross-hospital external validation |
-| **Memory-Mapped Training** | Lazy `np.load(..., mmap_mode="r")` batch generator streaming `~7.7 MB/batch` from a 17.4 GB training tensor ([`notebooks/echonext_lvef40_tf.ipynb`](notebooks/echonext_lvef40_tf.ipynb)) | Eliminates OOM & swap thrashing on 15 GiB RAM |
-| **Frugal Deep Learning** | 4-block 1D-CNN (**170,625 params / 666.5 KB**) with patient-grouped splits & inverse-frequency class weighting | **0.8943 Test AUROC / 0.6560 AUPRC** (4.4× random baseline) in **~16 min** on RTX 4060 |
-| **Clinician-in-the-Loop UI** | FastAPI + zero-dependency HTML5 Canvas 3×4 + rhythm strip ECG viewer (`25 mm/s` grid, calipers, live DuckDB EDA, persistent `md_reviews` & model registry) ([`src/viz/web/`](src/viz/web/)) | Bridges ML engineers and MD collaborators for error & signal-quality review |
+| **Cross-Hospital Harmonization** | Detected **`aVL ↔ aVF` lead-order swap** (500/500 MIMIC spot-check), `500 → 250 Hz` sampling mismatch, `~1.4%` WFDB `NaN` dropouts, and SQL sentinel cleaning | Prevents silent accuracy collapse during cross-hospital training & validation |
+| **Unified Memory-Mapped Store** | Lazy `np.load(..., mmap_mode="r")` batch streaming (`~7.7 MB/batch`) from standardized 12-lead 250 Hz `.npy` tensors ([`notebooks/echonext_lvef40_tf.ipynb`](notebooks/echonext_lvef40_tf.ipynb)) | Eliminates OOM & swap thrashing on 15 GB RAM |
+| **Frugal Deep Learning** | 4-block 1D-CNN baseline (**170,625 params / 666.5 KB**) with patient-grouped splits & inverse-frequency class weighting | **0.8943 Test AUROC / 0.6560 AUPRC** (4.4× random baseline) in **~16 min** on RTX 4060 |
+| **Clinician-in-the-Loop UI** | FastAPI + zero-dependency HTML5 Canvas 3×4 + rhythm strip ECG viewer (`25 mm/s` grid, calipers, live DuckDB EDA, persistent `md_reviews`) ([`src/viz/web/`](src/viz/web/)) | Enables clinical error review and signal-quality auditing alongside ML experiments |
 
 ---
 
 ## System Architecture
 
+Structured around a four-container software system boundary (C4 Container view) with an accompanying clinician review portal:
+
 ```mermaid
 flowchart LR
-    A["PhysioNet Sources<br/>EchoNext 1.1.1 (100k)<br/>MIMIC-IV 3.1 + Echo + ECG"] --> B["Selective ETL (src/etl/)<br/>Resumable WFDB Downloader<br/>& Numeric-LVEF Pruning"]
-    B --> C["Analytical DB (DuckDB)<br/>thesis.duckdb (191 MB)<br/>Zero-Unzip Views + Cohort Tables"]
-    C --> D["Clinician Web App (src/viz/web/)<br/>FastAPI + HTML5 Canvas 3x4 ECG<br/>EDA, MD Reviews & Model Registry"]
-    C --> E["Unified Tensor Pipeline<br/>250 Hz, Lead Reorder (aVL/aVF)<br/>NaN Handling, mmap .npy"]
-    E --> F["Deep Learning Models<br/>170K 1D-CNN Baseline<br/>-> 1D-ResNet / Multimodal"]
-    F --> G["Internal & External Eval<br/>EchoNext Test + MIMIC-IV<br/>AUROC, AUPRC, Calibration, Subgroups"]
+    EXT["PhysioNet Repositories<br/>(HIPAA De-identified / DUA)<br/>EchoNext 1.1.1 (.npy)<br/>MIMIC-IV (.csv.gz, WFDB)"]
+
+    subgraph SYS["ECG-to-LVEF Screening System"]
+        ETL["ETL & Signal Harmonization<br/>(Python / WFDB / SciPy)<br/>Selective sync, aVL/aVF reorder,<br/>500→250 Hz, NaN & sentinel cleaning"]
+        DB[("Analytical Metadata DB<br/>(DuckDB — thesis.duckdb)<br/>SQL views, cohort labels,<br/>EDA & patient-grouped splits")]
+        STORE[("Unified Waveform Store<br/>(Memory-Mapped .npy)<br/>Standardized 12-lead 250 Hz<br/>low-RAM lazy streaming")]
+        ML["ML Training & Eval Engine<br/>(PyTorch / GPU)<br/>1D-CNN, 1D-ResNet, Multimodal<br/>AUROC, AUPRC & Calibration"]
+        UI["Clinician Review Portal<br/>(FastAPI + HTML5 Canvas)<br/>3x4 ECG Viewer, EDA & md_reviews"]
+    end
+
+    EXT -->|"Clinical files (DUA)"| ETL
+    ETL -->|"Cleaned tables & splits"| DB
+    ETL -->|"Harmonized 250 Hz .npy"| STORE
+    DB <-->|"Labels, splits & metrics"| ML
+    STORE -->|"Lazy batch streaming"| ML
+    DB <--> UI
+    STORE --> UI
 ```
 
 ---
 
-## Verified Baseline Results (`LVEF < 40%` on EchoNext)
+## Multi-Hospital Datasets & Modeling Plan
+
+### 1. Multi-Hospital Datasets (`~676,287` Total ECGs)
+
+| Cohort | ECG Count | Unique Patients | Status | Role |
+| :--- | ---: | ---: | :--- | :--- |
+| **EchoNext 1.1.1** *(Columbia/Allen)* | 100,000 | 36,286 | **Ready** | Preprocessed 250 Hz cohort; used for Stage 1 baseline & unified training |
+| **MIMIC-IV + Echo/ECG** *(BIDMC)* | 576,287 | 66,613 | **Processing** | Selective sync done; signal harmonization (`500→250 Hz`, `aVL/aVF`, NaNs) underway |
+
+### 2. Two-Stage Deep Learning Strategy
+- **Stage 1 — Baseline (Completed on EchoNext):** Lightweight **1D-CNN** serving as an end-to-end reference point.
+- **Stage 2 — Combined Multi-Hospital Models (Planned):**
+  - **1D-ResNet** for deeper multi-scale waveform representations.
+  - **Multimodal Fusion** combining 12-lead ECG waveforms with clinical tabular features (`Age`, `Sex`, `PR`, `QRS`, `QTc`).
+- **Success Target & Metrics:** Achieve **Test AUROC ≥ 0.80** across unified 2-hospital evaluation. Because reduced LVEF is imbalanced (~15% prevalence in test, where an all-negative classifier gets ~85% accuracy while missing every patient), primary metrics are **AUROC** and **AUPRC**, paired with calibration and sensitivity-prioritized operating thresholds.
+
+---
+
+## Verified Baseline Results (`LVEF ≤ 40%` on EchoNext)
 
 Evaluated on official **patient-grouped splits** (validation and test contain strictly 1 latest ECG per unique patient to prevent patient-level data leakage).
 
-### Dataset Splits (Numeric LVEF Subset)
+### EchoNext Numeric-LVEF Splits
 
-| Split | ECG Count | Positive (`LVEF < 40%`) | Prevalence |
+| Split | ECG Count | Positive (`LVEF ≤ 40%`) | Prevalence |
 | :--- | ---: | ---: | ---: |
 | **Train** | 66,018 | 13,599 | 20.6% |
 | **Validation** | 4,112 | 654 | 15.9% |
 | **Held-out Test** | 4,827 | 719 | 14.9% |
 
-### Lightweight 1D-CNN Baseline Architecture & Metrics
+### Lightweight 1D-CNN Baseline Architecture & Performance
 
-- **Input**: `(2500, 12)` `float32` (10 s @ 250 Hz, 12 leads, streamed via `mmap_mode="r"`, `batch_size=64`)
-- **Backbone**: `Conv1D(32, k=7) → Conv1D(64, k=5) → Conv1D(128, k=5) → Conv1D(256, k=3)` with `BatchNorm → ReLU → MaxPool1D(2)` and `GlobalAveragePooling1D`
-- **Head**: `Dropout(0.3) → Dense(64, ReLU) → Dense(1, sigmoid)`
-- **Model Size**: **170,625 total parameters** (`169,665` trainable — **666.5 KB**)
-- **Optimization**: `Adam(1e-3)`, `binary_crossentropy`, `class_weight = {0: 1.0, 1: 3.85}`, `ReduceLROnPlateau(patience=2)`, `EarlyStopping(patience=4, monitor="val_auroc")`
-- **Training Time**: ~16 minutes (best checkpoint at Epoch 6 on a single RTX 4060 8 GB)
+- **Input:** `(2500, 12)` `float32` (10 s @ 250 Hz, 12 leads, streamed via `mmap_mode="r"`, `batch_size=64`)
+- **Backbone:** `Conv1D(32, k=7) → Conv1D(64, k=5) → Conv1D(128, k=5) → Conv1D(256, k=3)` with `BatchNorm → ReLU → MaxPool1D(2)` and `GlobalAveragePooling1D`
+- **Head:** `Dropout(0.3) → Dense(64, ReLU) → Dense(1, sigmoid)`
+- **Model Size:** **170,625 total parameters** (`169,665` trainable — **666.5 KB**)
+- **Optimization:** `Adam(1e-3)`, `binary_crossentropy`, `class_weight = {0: 1.0, 1: 3.85}`, `ReduceLROnPlateau(patience=2)`, `EarlyStopping(patience=4, monitor="val_auroc")`
+- **Training Time:** ~16 minutes (best checkpoint at Epoch 6 on a single RTX 4060 8 GB)
 
 | Split | AUROC | AUPRC | Random AUPRC Baseline | Lift over Random |
 | :--- | :---: | :---: | :---: | :---: |
@@ -74,15 +118,48 @@ Evaluated on official **patient-grouped splits** (validation and test contain st
 
 ---
 
-## Project Milestones & Engineering Roadmap
+## Project Plan (7-Month Schedule: November – May)
 
-| Phase | Scope & Key Deliverables | Status |
-| :--- | :--- | :--- |
-| **Phase 0 — Environment & Data Acquisition** | Reproducible Conda environment ([`environment.yml`](environment.yml)); PhysioNet acquisition of EchoNext 1.1.1 (~23 GB), MIMIC-IV v3.1 (~10 GB compressed), MIMIC-Echo (181 MB), and selective numeric-LVEF sync of MIMIC-IV-ECG (~67 GB vs. ~97 GB full). | **Completed** |
-| **Phase 1 — Analytical DB & Clinician Visualization** | Zero-unzip DuckDB warehouse (`thesis.duckdb`, 191 MB), sentinel cleaning, unified cohort views, 3×4 hospital-style plotter ([`src/viz/ecg_plot.py`](src/viz/ecg_plot.py)), EDA notebook, and FastAPI + HTML5 Canvas clinician review & experiment registry platform ([`src/viz/web/`](src/viz/web/)). | **Completed** *(minor extensions: MIMIC QTc, `subject_id` splits)* |
-| **Phase 2 — MIMIC Waveform ETL & Harmonization** | `load_mimic_waveform()` with `aVF ↔ aVL` lead reordering, `500 Hz → 250 Hz` resampling, `~1.4%` NaN/flatline flagging, matched normalization to `(N, 1, 2500, 12)` `mmap` `.npy`, and cross-hospital distribution checks. | **In Progress** *(selective sync & 500-record spot-check done; tensor ETL next)* |
-| **Phase 3 — Modeling & External Validation** | Baseline 1D-CNN on EchoNext (**0.8943 Test AUROC**); next: 1D-ResNet with ECG augmentations, multimodal waveform + 7-feature tabular fusion, multi-task LVEF + 12 SHD heads, and **zero-shot + fine-tuned external validation on MIMIC-IV** (`±24h`, `±7d`, `±30d` windows). | **In Progress** *(EchoNext baseline verified; ResNet & MIMIC validation next)* |
-| **Phase 4 — Reporting & Reproducibility** | CONSORT cohort flowcharts, Table 1 demographics, ROC/PR/calibration curves, subgroup fairness audits (age, sex, clinical setting, arrhythmia/pacing), MD clinical error review, and model cards. | **Planned** |
+| Work Package | Timeline | Scope & Key Deliverables | Status |
+| :--- | :--- | :--- | :--- |
+| **WP1 — Data Preparation** | Nov – Jan *(3 mos)* | EchoNext & MIMIC-IV acquisition, DuckDB analytical warehouse, ECG–echo pairing, signal cleaning/harmonization (`aVL/aVF`, `250 Hz`, NaNs), and patient-level splits. | **In Progress** *(DuckDB & EchoNext EDA complete; MIMIC cleaning underway; EchoNext baseline trained ahead of WP2)* |
+| **WP2 — Model Development** | Feb – Apr *(3 mos)* | Unified PyTorch `Dataset`/`DataLoader`, 1D-ResNet & multimodal fusion (`ECG + Age/Sex/PR/QRS/QTc`), class weighting, hyperparameter tuning & model selection. | **Planned** |
+| **WP3 — Evaluation & Reporting** | May *(1 mo)* | Internal & cross-hospital test metrics, calibration, subgroup & error analysis, clinical review, final thesis report & reproducible artifacts. | **Planned** |
+
+---
+
+## Constraints & Risk Management
+
+### Realistic Engineering, Clinical & Legal Constraints
+- **Hardware & Budget:** Local student workstation (`RTX 4060 8 GB VRAM`, `15 GB RAM`, limited SSD vs. >100 GB clinical data), with University ML & CV Lab available for final heavy runs.
+- **Data & Signal Heterogeneity:** Cross-hospital format shift (`250 Hz` EchoNext vs. `500 Hz` raw mV MIMIC-IV, swapped `aVL/aVF` leads, `~1.4%` NaNs) and `~5–7%` natural inter-observer variance in echocardiographic LVEF measurements.
+- **Legal, Ethical & Privacy:** Both cohorts are HIPAA Safe Harbor de-identified under PhysioNet Credentialed DUAs; all clinical data remains strictly local with zero patient records in GitHub.
+- **Clinical Scope & Safety:** Screening and triage decision-support only; operating points must prioritize clinical sensitivity to limit false negatives.
+
+### Key Risks & Contingency Plans (Plan B)
+
+| Risk | WP | Mitigation / Plan B |
+| :--- | :---: | :--- |
+| **Cross-Hospital Domain Shift** *(model overfits to one hospital's signals)* | WP1–WP2 | Balance batches across hospitals and evaluate each hospital independently to verify generalization. |
+| **Noisy Labels & Missing Features** *(echo variance or incomplete tabular fields)* | WP1–WP2 | Restrict ECG–echo pairs to tight time windows, filter invalid sentinels, and fall back to ECG-only 1D-ResNet if tabular features are incomplete. |
+| **Compute & Memory Bottlenecks** *(676k ECGs exceed laptop RAM/VRAM)* | WP1–WP2 | Tune hyperparameters on a smaller patient subset, train with smaller memory-mapped PyTorch batches, and move final heavy runs to the University ML & CV Lab. |
+| **Class Imbalance & Missed Cases** *(false negatives carry clinical risk)* | WP2–WP3 | Apply class-weighted loss during training and tune the validation decision threshold downward to favor sensitivity. |
+
+---
+
+## Sustainability Alignment (UN SDGs) & Widespread Impact
+
+### Alignment with UN Sustainable Development Goals
+- **SDG 3 — Good Health & Well-Being** *(Primary Goal, Targets 3.4 & 3.8)*: Fast, low-cost early heart failure screening from routine ECGs to reduce non-communicable disease mortality.
+- **SDG 9 — Industry, Innovation & Infrastructure** *(Target 9.5)*: Open, reproducible biomedical AI infrastructure and unified multi-hospital clinical data engineering.
+- **SDG 10 — Reduced Inequalities** *(Target 10.2)*: Brings specialist-level cardiac screening support to rural, primary-care, and resource-limited clinics without echocardiography.
+- **SDG 17 — Partnerships for the Goals** *(Target 17.6)*: Builds on open PhysioNet datasets and contributes a reproducible pipeline back to the research community.
+
+### Widespread Impact
+- **Clinical Impact:** Faster non-invasive low-LVEF triage in ERs, primary care, and rural hospitals to prioritize confirmatory echocardiography.
+- **Economic Value:** Reduces unnecessary echo referrals so specialists and ultrasound equipment focus on highest-risk patients.
+- **Engineering Value:** Reusable, low-footprint DuckDB schema and multi-hospital ECG ingestion pipeline adaptable to other cardiac AI tasks.
+- **Academic Impact:** Reproducible two-hospital low-LVEF benchmark documented in the senior thesis, forming a potential foundation for future publication.
 
 ---
 
@@ -93,7 +170,7 @@ Evaluated on official **patient-grouped splits** (validation and test contain st
 ├── src/
 │   ├── db/
 │   │   ├── __init__.py             # DuckDB connection helpers & O(1) mmap waveform loader
-│   │   └── build_db.py             # Zero-unzip DuckDB warehouse builder (EchoNext + MIMIC-IV)
+│   │   └── build_db.py             # DuckDB analytical warehouse builder (EchoNext + MIMIC-IV)
 │   ├── etl/
 │   │   ├── download_mimic_ecgs.py  # Resumable multithreaded PhysioNet WFDB downloader
 │   │   └── sync_mimic_lvef_ecgs.py # Numeric-LVEF cohort sync & non-LVEF disk pruning
@@ -104,7 +181,6 @@ Evaluated on official **patient-grouped splits** (validation and test contain st
 │   ├── echonext_eda.ipynb          # EchoNext 100k cohort analysis & quality checks
 │   └── echonext_lvef40_tf.ipynb    # Memory-mapped 170K-param 1D-CNN baseline (0.8943 AUROC)
 ├── environment.yml                 # Reproducible Conda + CUDA 12.4 environment
-├── ROADMAP.md                      # Living engineering checklist & progress log
 └── LICENSE                         # MIT License
 ```
 
@@ -112,5 +188,5 @@ Evaluated on official **patient-grouped splits** (validation and test contain st
 
 ## Clinical & Ethical Disclaimer
 
-- **Research use only**: This software is for research and clinical decision-support prototyping only; it is **not** a certified medical device or a replacement for echocardiography.
-- **Data Privacy**: All datasets used during local development are HIPAA Safe Harbor de-identified under PhysioNet Credentialed DUAs. Strict `.gitignore` rules and pre-release audits ensure zero patient records, identifiers, or clinical waveforms are ever committed to version control.
+- **Research Use Only:** This software is designed strictly for research and clinical decision-support prototyping; it is **not** a certified medical device and **does not** replace echocardiography.
+- **Data Privacy:** All datasets used during local development are HIPAA Safe Harbor de-identified under PhysioNet Credentialed DUAs. Strict `.gitignore` rules and pre-release audits ensure zero patient records, identifiers, or clinical waveforms are ever committed to version control.
